@@ -98,10 +98,11 @@ html,body{width:100%;min-width:0}
 }
 
 
-.note-save-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:11px;line-height:1.6;font-weight:400;color:#53647a}
-.note-save-row button{border:1px solid #c3d6f1;border-radius:7px;background:#f3f7ff;color:#0751b8;font-size:12px;padding:5px 10px}
-.note-save-row [data-error="true"]{color:#a3312a}
-.note-storage-help{font-size:11px;line-height:1.6;font-weight:400;color:#53647a}
+
+.action-content{font-weight:400;line-height:1.75;overflow-wrap:anywhere}
+.action-content ul{margin:0;padding-left:18px}
+.action-content li{margin:5px 0}
+.action-content li::marker{color:var(--blue)}
 </style>
 </head>
 <body>
@@ -214,6 +215,7 @@ function orderedFields(level){
  const source=level==='campaign'?data.campaignFields:data.adsetFields;
  const label=level==='campaign'?'Campaign name':'Ad set name';
  const hidden=new Set(['Reporting starts','Reporting ends','Ad set budget type']);
+ if(level==='adset')for(const field of ['Bid','Bid type','Ad set budget'])hidden.add(field);
  return [label,...source.filter(field=>field!==label&&!hidden.has(field))];
 }
 function fullTable(entries,level,period){
@@ -295,7 +297,7 @@ renderTotal();
 for(const name of names){
  const rows=groups.get(name),card=document.createElement('article');
  card.className='card campaign-card';
- card.innerHTML='<div class="camp-head"><div class="camp-name">'+esc(name)+'</div></div><div class="camp-body"><div class="periods camp-tabs" role="tablist" aria-label="Kỳ '+esc(name)+'"></div><div class="levels" role="tablist" aria-label="Cấp '+esc(name)+'"></div><div class="table-scroll camp-table" tabindex="0"></div><div class="eval"></div><label class="action">Hành động<textarea data-note="'+esc(name)+'" aria-label="Hành động '+esc(name)+'"></textarea></label></div>';
+ card.innerHTML='<div class="camp-head"><div class="camp-name">'+esc(name)+'</div></div><div class="camp-body"><div class="periods camp-tabs" role="tablist" aria-label="Kỳ '+esc(name)+'"></div><div class="levels" role="tablist" aria-label="Cấp '+esc(name)+'"></div><div class="table-scroll camp-table" tabindex="0"></div><div class="eval"></div><section class="action" data-action="'+esc(name)+'"><strong>Hành động</strong><div class="action-content"></div></section></div>';
  const table=card.querySelector('.camp-table');
  let period=2,level='campaign';
  function render(){
@@ -308,85 +310,34 @@ for(const name of names){
  bindTable(table,{},levelControl);
  render();$('campaign-list').appendChild(card);
 }
-const reportNotes={
- 'COST CAP':'Kiếm Adset lời để nhét vô lại',
- 'BID CAP':'Kiếm Adset lời để nhét vô lại'
+const reportActions = {
+  "JESUS MOCK NECK SWEATSHIRTS - IMAGE - #2 Christian Faith Mockneck Sweatshirts": [
+    "Hôm nay hôm qua đều lỗ, nhưng budget thấp nên đề xuất giữ nguyên",
+    "Đề xuất tắt Adset #1 vì spend nhiều mà quá lỗ"
+  ],
+  "MOCK NECK SWEATSHIRTS - CATALOGUE": [
+    "ATC rẻ nhưng Checkout tệ → Checkout khả năng cao cấn phần Shipping với giá ship $7.99",
+    "Tiếp tục giữ nguyên Budget và Bid để theo dõi thêm 1 ngày nữa"
+  ],
+  "JESUS MOCK NECK SWEATSHIRTS - IMAGE - #3 Custom Jesus Mockneck": [
+    "Camp mới lên hôm qua nhưng mọi chỉ số đều tệ, theo dõi thêm 1 ngày nữa"
+  ],
+  "CHRISTIAN 3D HOODIES - CATALOGUE": [
+    "Giảm bid từ 2.0 còn 1.7 → Theo dõi thêm"
+  ],
+  "COST CAP": [
+    "Kiếm Adset lời để nhét vô lại"
+  ],
+  "BID CAP": [
+    "Kiếm Adset lời để nhét vô lại"
+  ]
 };
-const storageKey='rw-meta-actions:'+dates.at(-1)+':Rustfieldwear-01';
-const noteBoxes=Array.from(document.querySelectorAll('[data-note]'));
-const has=(object,key)=>Object.prototype.hasOwnProperty.call(object,key);
-function readNotes(key){
- const value=JSON.parse(localStorage.getItem(key)||'{}');
- if(!value||typeof value!=='object'||Array.isArray(value))throw new Error('Invalid notes');
- return Object.fromEntries(Object.entries(value).filter(([,text])=>typeof text==='string'));
+for (const section of document.querySelectorAll('[data-action]')) {
+  const bullets = reportActions[section.dataset.action] || [];
+  section.querySelector('.action-content').innerHTML = bullets.length
+    ? '<ul>' + bullets.map(text => '<li>' + esc(text) + '</li>').join('') + '</ul>'
+    : '';
 }
-let savedNotes={};
-let storageError=false;
-try{
- savedNotes=readNotes(storageKey);
- const legacy=readNotes('rw-meta-actions-v2');
- for(const box of noteBoxes){
-  const name=box.dataset.note;
-  if(!has(savedNotes,name)&&has(legacy,name))savedNotes[name]=legacy[name];
- }
- localStorage.setItem(storageKey,JSON.stringify(savedNotes));
-}catch{storageError=true;}
-const statuses=new Map();
-function setNoteStatus(box,text,error=false){
- const status=statuses.get(box);
- status.textContent=text;
- status.dataset.error=String(error);
-}
-function persist(box){
- const name=box.dataset.note;
- try{
-  const current=readNotes(storageKey);
-  const merged={...savedNotes,...current,[name]:box.value};
-  localStorage.setItem(storageKey,JSON.stringify(merged));
-  if(readNotes(storageKey)[name]!==box.value)throw new Error('Read-back mismatch');
-  savedNotes=merged;
-  setNoteStatus(box,'Đã lưu trên trình duyệt này · '+new Date().toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit'}));
- }catch{
-  setNoteStatus(box,'Không lưu được trên trình duyệt này. Giữ lại nội dung trước khi đóng trang.',true);
- }
-}
-for(const box of noteBoxes){
- const name=box.dataset.note;
- box.value=has(savedNotes,name)?savedNotes[name]:reportNotes[name]||'';
- const row=document.createElement('span');
- row.className='note-save-row';
- const button=document.createElement('button');
- button.type='button';button.textContent='Lưu';
- const status=document.createElement('span');
- status.setAttribute('role','status');status.setAttribute('aria-live','polite');
- statuses.set(box,status);
- row.appendChild(button);row.appendChild(status);box.parentElement.appendChild(row);
- const help=document.createElement('span');
- help.className='note-storage-help';
- help.textContent='Bản bạn chỉnh ở đây lưu riêng trên trình duyệt này. Nội dung đã cập nhật vào báo cáo sẽ hiện khi mở trên thiết bị khác.';
- box.parentElement.appendChild(help);
- if(storageError)setNoteStatus(box,'Trình duyệt đang chặn lưu nội dung.',true);
- else setNoteStatus(box,has(savedNotes,name)?'Đã lưu trên trình duyệt này':has(reportNotes,name)?'Nội dung đã lưu trong báo cáo':'Chưa có nội dung');
- button.addEventListener('click',()=>persist(box));
- box.addEventListener('input',()=>persist(box));
- box.addEventListener('change',()=>persist(box));
- box.addEventListener('blur',()=>persist(box));
-}
-window.addEventListener('storage',event=>{
- if(event.key!==storageKey)return;
- try{
-  const current=readNotes(storageKey);
-  for(const box of noteBoxes){
-   if(document.activeElement===box)continue;
-   if(has(current,box.dataset.note)){
-    box.value=current[box.dataset.note];
-    setNoteStatus(box,'Đã cập nhật từ tab khác');
-   }
-  }
-  savedNotes=current;
- }catch{}
-});
-
 const canvas=$('canvas'),chart=$('chart'),ctx=canvas.getContext('2d'),daily=dates.map(date=>calc(select(data.campaigns.filter(r=>r['Reporting starts']===date),2)));
 const colors=['#0866ff','#172238','#00a7cf'],series=['spend','roas','orders'];
 const short=date=>date.slice(8)+'/'+date.slice(5,7);
